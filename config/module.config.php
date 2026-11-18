@@ -1206,6 +1206,11 @@ return [
         ],
     ],
 
+    'monarc_sso' => [
+        'user_entity_class' => \Monarc\Core\Entity\User::class,
+        'encryption_key' => getenv('MONARC_SSO_ENCRYPTION_KEY') ?: null,
+    ],
+
     // Routes sans connexion d'utilisateur : celles des FO sont protégées par EntityApiTokenMiddleware
     'permissions' => [
         'monarc_api_entity_me',
@@ -1232,6 +1237,8 @@ return [
             'monarc_api_user_profile',
             'monarc_api_user_activate_2fa',
             'monarc_api_user_recovery_codes',
+            'monarc_api_sso_session',
+            'monarc_api_admin_user_identity',
         ],
         // Admin DB : Gestion des bases de connaissances (paramètres généraux)
         'dbadmin' => [
@@ -1291,6 +1298,7 @@ return [
             'monarc_api_anr/soa_scale_comment',
             'monarc_api_user_activate_2fa',
             'monarc_api_user_recovery_codes',
+            'monarc_api_sso_session',
         ],
         // Admin système : Gestion des logs et tout ce qui est non applicatif (Administration)
         'sysadmin' => [
@@ -1308,6 +1316,7 @@ return [
             'monarc_api_user_profile',
             'monarc_api_user_activate_2fa',
             'monarc_api_user_recovery_codes',
+            'monarc_api_sso_session',
         ],
         // Admin comptes : Création des comptes et authentification client
         'accadmin' => [
@@ -1327,6 +1336,7 @@ return [
             'monarc_api_models',
             'monarc_api_admin_users_roles',
             'monarc_api_user_profile',
+            'monarc_api_sso_session',
         ],
         // Admin campagnes : campagnes d'analyse de risques adressées aux entités
         'campadmin' => [
@@ -1342,6 +1352,7 @@ return [
             'monarc_api_campaign_statistics',
             'monarc_api_entity_submissions_admin',
             'monarc_api_entity_submission_appreciation',
+            'monarc_api_sso_session',
         ],
     ],
 ];

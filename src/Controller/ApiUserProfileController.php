@@ -35,6 +35,7 @@ class ApiUserProfileController extends AbstractRestfulController
             'firstname' => $this->connectedUser->getFirstname(),
             'lastname' => $this->connectedUser->getLastname(),
             'email' => $this->connectedUser->getEmail(),
+            'language' => $this->connectedUser->getLanguage(),
             'status' => $this->connectedUser->getStatus(),
             'role' => $this->connectedUser->getRolesArray(),
             'isTwoFactorAuthEnabled' => $this->connectedUser->isTwoFactorAuthEnabled(),
