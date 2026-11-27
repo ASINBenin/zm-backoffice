@@ -83,6 +83,13 @@ class EntitySubmission
     protected bool $isSigned;
 
     /**
+     * Première ouverture au BO, par n'importe quel administrateur.
+     *
+     * @ORM\Column(name="opened_at", type="datetime", nullable=true)
+     */
+    protected ?DateTime $openedAt = null;
+
+    /**
      * @ORM\Column(name="appreciation_level", type="string", length=20, nullable=true)
      */
     protected ?string $appreciationLevel = null;
@@ -174,6 +181,18 @@ class EntitySubmission
     public function isSigned(): bool
     {
         return $this->isSigned;
+    }
+
+    public function isOpened(): bool
+    {
+        return $this->openedAt !== null;
+    }
+
+    public function markOpened(): self
+    {
+        $this->openedAt ??= new DateTime();
+
+        return $this;
     }
 
     public function getAppreciationLevel(): ?string

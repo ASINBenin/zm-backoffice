@@ -10,6 +10,7 @@ use Monarc\BackOffice\Entity\Client;
 use Monarc\BackOffice\Entity\EntitySubmission;
 use Monarc\BackOffice\Table\CampaignNotificationTable;
 use Monarc\BackOffice\Table\CampaignTable;
+use Monarc\BackOffice\Table\EntitySubmissionTable;
 use Monarc\Core\Entity\UserRole;
 use Monarc\Core\Service\ConfigService;
 use Monarc\Core\Service\MailService;
@@ -34,7 +35,8 @@ class CampaignNotificationService
         private ConfigService $configService,
         private UserTable $userTable,
         private CampaignTable $campaignTable,
-        private CampaignNotificationTable $campaignNotificationTable
+        private CampaignNotificationTable $campaignNotificationTable,
+        private EntitySubmissionTable $entitySubmissionTable
     ) {
     }
 
@@ -57,15 +59,15 @@ class CampaignNotificationService
                 sprintf('[MONARC] Invitation à la campagne « %s »', $campaign->getLabel()),
                 sprintf(
                     '<p>Votre entité, %s, est invitée à la campagne « %s ». La participation est obligatoire.</p>%s'
-                    . '<p>Début : %s. <strong>Date de démarrage attendue : %s</strong>. Fin : %s.</p>%s'
-                    . '<p>Pour participer, ouvrez le menu « Campagnes » de votre MONARC.</p>%s',
+                    . '<p>Début : %s. <strong>Fin : %s</strong>, date à laquelle le rapport est attendu.</p>%s'
+                    . '<p>À la date de début, l\'analyse de la campagne est créée dans votre MONARC, menu '
+                    . '« Campagnes ».</p>%s',
                     $this->escape($participant->getClient()->getName()),
                     $this->escape($campaign->getLabel()),
                     (string)$campaign->getDescription() === ''
                         ? ''
                         : '<p>' . $this->escape($campaign->getDescription()) . '</p>',
                     $campaign->getStartDate()->format('d/m/Y'),
-                    $campaign->getResponseDeadline()->format('d/m/Y'),
                     $campaign->getEndDate()->format('d/m/Y'),
                     $campaign->isSignatureRequired() ? '<p>Le rapport devra être signé.</p>' : '',
                     $this->getEntityCampaignsLink($participant->getClient(), $campaign)
@@ -78,9 +80,9 @@ class CampaignNotificationService
     {
         $this->send(
             $this->getAdministratorAddresses(),
-            sprintf('[MONARC] %s participe à la campagne « %s »', $client->getName(), $campaign->getLabel()),
+            sprintf('[MONARC] %s a démarré la campagne « %s »', $client->getName(), $campaign->getLabel()),
             sprintf(
-                '<p>L\'entité %s participe à la campagne « %s » : son analyse a été créée.</p>%s',
+                '<p>L\'entité %s a démarré la campagne « %s » : son analyse a été créée.</p>%s',
                 $this->escape($client->getName()),
                 $this->escape($campaign->getLabel()),
                 $this->getBackOfficeCampaignLink($campaign)
@@ -133,23 +135,19 @@ class CampaignNotificationService
     }
 
     /**
-     * Nouvelles dates envoyées à toutes les entités invitées. Avec une date de démarrage attendue repoussée, le constat
-     * des entités en retard sera refait à la nouvelle échéance.
+     * Nouvelle fin envoyée à toutes les entités invitées ; le constat des entités en retard sera refait à cette date.
      */
-    public function notifyDatesExtended(Campaign $campaign, bool $isDeadlineExtended): void
+    public function notifyEndDateExtended(Campaign $campaign): void
     {
-        if ($isDeadlineExtended) {
-            $this->campaignNotificationTable->removeSent($campaign, CampaignNotification::TYPE_INVITATIONS_EXPIRED);
-        }
+        $this->campaignNotificationTable->removeSent($campaign, CampaignNotification::TYPE_INVITATIONS_EXPIRED);
         foreach ($campaign->getParticipants() as $participant) {
             $this->send(
                 $this->getEntityAddresses($participant->getClient()),
-                sprintf('[MONARC] Campagne « %s » : dates repoussées', $campaign->getLabel()),
+                sprintf('[MONARC] Campagne « %s » : fin repoussée', $campaign->getLabel()),
                 sprintf(
-                    '<p>Les dates de la campagne « %s » ont été repoussées.</p>'
-                    . '<p><strong>Date de démarrage attendue : %s</strong>. Fin : %s.</p>%s',
+                    '<p>La fin de la campagne « %s » a été repoussée.</p>'
+                    . '<p><strong>Nouvelle fin : %s</strong>, date à laquelle le rapport est attendu.</p>%s',
                     $this->escape($campaign->getLabel()),
-                    $campaign->getResponseDeadline()->format('d/m/Y'),
                     $campaign->getEndDate()->format('d/m/Y'),
                     $this->getEntityCampaignsLink($participant->getClient(), $campaign)
                 )
@@ -176,36 +174,37 @@ class CampaignNotificationService
     }
 
     /**
-     * Tâche quotidienne : pour chaque campagne dont la date de démarrage attendue est passée, les administrateurs
-     * apprennent quelles entités n'ont pas encore démarré (elles le peuvent jusqu'à la fin). Un seul courriel par
-     * campagne, même si la tâche repasse.
+     * Tâche quotidienne : pour chaque campagne dont la fin est passée, les administrateurs apprennent quelles entités
+     * n'ont envoyé aucun rapport (elles le peuvent jusqu'à la clôture). Un seul courriel par campagne, même si la
+     * tâche repasse.
      *
      * @return int Nombre de campagnes traitées.
      */
     public function notifyExpiredInvitations(): int
     {
         $campaignsCount = 0;
-        foreach ($this->campaignTable->findPublishedWithDeadlineBefore(new DateTimeImmutable('today')) as $campaign) {
+        foreach ($this->campaignTable->findPublishedEndedBefore(new DateTimeImmutable('today')) as $campaign) {
             if ($this->campaignNotificationTable->isSent($campaign, CampaignNotification::TYPE_INVITATIONS_EXPIRED)) {
                 continue;
             }
 
-            $silentEntities = [];
+            $reportedClientIds = $this->entitySubmissionTable->findReportedClientIds($campaign);
+            $lateEntities = [];
             foreach ($campaign->getParticipants() as $participant) {
-                if (!$participant->isParticipating()) {
-                    $silentEntities[] = '<li>' . $this->escape($participant->getClient()->getName()) . '</li>';
+                if (!\in_array($participant->getClient()->getId(), $reportedClientIds, true)) {
+                    $lateEntities[] = '<li>' . $this->escape($participant->getClient()->getName()) . '</li>';
                 }
             }
-            if ($silentEntities !== []) {
+            if ($lateEntities !== []) {
                 $sentCount = $this->send(
                     $this->getAdministratorAddresses(),
                     sprintf('[MONARC] Campagne « %s » : entités en retard', $campaign->getLabel()),
                     sprintf(
-                        '<p>La date de démarrage attendue de la campagne « %s » est passée (%s).</p>'
-                        . '<p>Entités qui n\'ont pas encore démarré :</p><ul>%s</ul>%s',
+                        '<p>La campagne « %s » est terminée depuis le %s.</p>'
+                        . '<p>Entités qui n\'ont envoyé aucun rapport :</p><ul>%s</ul>%s',
                         $this->escape($campaign->getLabel()),
-                        $campaign->getResponseDeadline()->format('d/m/Y'),
-                        implode('', $silentEntities),
+                        $campaign->getEndDate()->format('d/m/Y'),
+                        implode('', $lateEntities),
                         $this->getBackOfficeCampaignLink($campaign)
                     )
                 );

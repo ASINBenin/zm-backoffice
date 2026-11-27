@@ -52,6 +52,21 @@ class EntitySubmissionTable extends AbstractTable
         return $queryBuilder->getQuery()->getResult();
     }
 
+    /**
+     * Entités qui ont envoyé au moins un rapport dans la campagne.
+     *
+     * @return int[]
+     */
+    public function findReportedClientIds(Campaign $campaign): array
+    {
+        return array_map('intval', $this->getRepository()->createQueryBuilder('s')
+            ->select('DISTINCT IDENTITY(s.client)')
+            ->where('s.campaign = :campaign')
+            ->setParameter('campaign', $campaign)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
     private function filterByCampaign(QueryBuilder $queryBuilder, ?Campaign $campaign): void
     {
         if ($campaign === null) {

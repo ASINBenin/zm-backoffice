@@ -32,15 +32,15 @@ class CampaignTable extends AbstractTable
     }
 
     /**
-     * Campagnes publiées dont la date limite de réponse est dépassée.
+     * Campagnes publiées dont la date de fin est dépassée.
      *
      * @return Campaign[]
      */
-    public function findPublishedWithDeadlineBefore(DateTimeImmutable $today): array
+    public function findPublishedEndedBefore(DateTimeImmutable $today): array
     {
         return $this->getRepository()->createQueryBuilder('c')
             ->where('c.status = :status')
-            ->andWhere('c.responseDeadline < :today')
+            ->andWhere('c.endDate < :today')
             ->setParameter('status', Campaign::STATUS_PUBLISHED)
             ->setParameter('today', $today, 'date_immutable')
             ->getQuery()

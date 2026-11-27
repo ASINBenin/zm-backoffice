@@ -20,7 +20,7 @@ class NotifyExpiredInvitationsCommand extends Command
     protected function configure()
     {
         $this->setDescription(
-            'Tells the campaign administrators which entities did not answer before the response deadline.'
+            'Tells the campaign administrators which entities sent no report before the end of the campaign.'
         );
     }
 
@@ -34,7 +34,7 @@ class NotifyExpiredInvitationsCommand extends Command
             return 1;
         }
 
-        $output->writeln('[' . date('Y-m-d H:i:s') . '] Campaigns with expired invitations: ' . $campaignsCount);
+        $output->writeln('[' . date('Y-m-d H:i:s') . '] Campaigns checked for late entities: ' . $campaignsCount);
 
         return 0;
     }

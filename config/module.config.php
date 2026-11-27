@@ -34,7 +34,6 @@ use Monarc\BackOffice\Service\HtmlSanitizer;
 use Monarc\BackOffice\Service\ClientService;
 use Monarc\BackOffice\Service\ServerService;
 use Monarc\BackOffice\Validator\InputValidator\Asset\PostAssetDataInputValidator;
-use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignDatesInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignParticipantsInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Client\PostClientInputValidator;
@@ -122,7 +121,7 @@ return [
                     'route' => '/api/campaigns/:id/:action',
                     'constraints' => [
                         'id' => '[0-9]+',
-                        'action' => 'publish|close|dates|participants',
+                        'action' => 'publish|close|participants',
                     ],
                     'defaults' => [
                         'controller' => Controller\ApiCampaignsController::class,
@@ -1161,7 +1160,6 @@ return [
             PostServerDataInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostClientInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostCampaignInputValidator::class => ReflectionBasedAbstractFactory::class,
-            PostCampaignDatesInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostCampaignParticipantsInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostEntitySubmissionInputValidator::class => ReflectionBasedAbstractFactory::class,
             PutAppreciationInputValidator::class => ReflectionBasedAbstractFactory::class,

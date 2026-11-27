@@ -119,51 +119,33 @@ class CampaignService
     }
 
     /**
-     * Modifie un brouillon.
+     * Modifie une campagne. Une fois publiée, les entités travaillent déjà dessus : le modèle, le début et les entités
+     * ne changent plus (les entités s'ajoutent par addParticipants).
      */
     public function update(int $id, array $data): void
     {
-        $campaign = $this->getDraftCampaign($id);
-        $this->fillCampaign($campaign, $data);
+        /** @var Campaign $campaign */
+        $campaign = $this->campaignTable->findById($id);
+        if ($campaign->isClosed()) {
+            throw new Exception('Une campagne clôturée ne peut plus être modifiée.', 412);
+        }
+
+        $isEndDateExtended = false;
+        if ($campaign->isDraft()) {
+            $this->fillCampaign($campaign, $data);
+        } else {
+            $isEndDateExtended = $this->fillPublishedCampaign($campaign, $data);
+        }
         $campaign->setUpdater($this->connectedUser->getEmail());
 
         $this->campaignTable->save($campaign);
+        if ($isEndDateExtended) {
+            $this->campaignNotificationService->notifyEndDateExtended($campaign);
+        }
     }
 
     /**
-     * Repousse la date de démarrage attendue et la date de fin d'une campagne publiée. Une date ne peut pas être
-     * avancée : des entités ont pu s'organiser sur l'échéance annoncée.
-     */
-    public function extendDates(int $id, array $data): void
-    {
-        /** @var Campaign $campaign */
-        $campaign = $this->campaignTable->findById($id);
-        if (!$campaign->isPublished()) {
-            throw new Exception('Seules les dates d\'une campagne publiée peuvent être repoussées.', 412);
-        }
-
-        $responseDeadline = $this->toDate($data['responseDeadline']);
-        $endDate = $this->toDate($data['endDate']);
-        if ($responseDeadline < $campaign->getResponseDeadline() || $endDate < $campaign->getEndDate()) {
-            throw new Exception('Une date peut seulement être repoussée, pas avancée.', 412);
-        }
-        if ($responseDeadline > $endDate) {
-            throw new Exception('La date de démarrage attendue doit précéder la date de fin.', 412);
-        }
-        $isDeadlineExtended = $responseDeadline > $campaign->getResponseDeadline();
-        if (!$isDeadlineExtended && $endDate == $campaign->getEndDate()) {
-            return;
-        }
-
-        $campaign->setDates($campaign->getStartDate(), $responseDeadline, $endDate)
-            ->setUpdater($this->connectedUser->getEmail());
-        $this->campaignTable->save($campaign);
-        $this->campaignNotificationService->notifyDatesExtended($campaign, $isDeadlineExtended);
-    }
-
-    /**
-     * Invite des entités à une campagne publiée, avec les mêmes dates que les autres : elles peuvent participer
-     * jusqu'à la fin, même après la date de démarrage attendue.
+     * Invite des entités à une campagne publiée, avec les mêmes dates que les autres.
      *
      * @param int[] $clientIds
      */
@@ -214,8 +196,8 @@ class CampaignService
         if ($campaign->getParticipants()->isEmpty()) {
             throw new Exception('Invitez au moins une entité avant de publier la campagne.', 412);
         }
-        if ($campaign->getResponseDeadline() < new DateTimeImmutable('today')) {
-            throw new Exception('La date de démarrage attendue est passée.', 412);
+        if ($campaign->getStartDate() < new DateTimeImmutable('today')) {
+            throw new Exception('La date de début est passée : modifiez-la avant de publier.', 412);
         }
 
         $model = $this->validateModel($campaign->getModelId());
@@ -262,14 +244,14 @@ class CampaignService
     }
 
     /**
-     * Campagne en brouillon, seule modifiable.
+     * Campagne en brouillon, seule à pouvoir être supprimée ou publiée.
      */
     private function getDraftCampaign(int $id): Campaign
     {
         /** @var Campaign $campaign */
         $campaign = $this->campaignTable->findById($id);
         if (!$campaign->isDraft()) {
-            throw new Exception('Seule une campagne en brouillon peut être modifiée, supprimée ou publiée.', 412);
+            throw new Exception('Seule une campagne en brouillon peut être supprimée ou publiée.', 412);
         }
 
         return $campaign;
@@ -281,13 +263,12 @@ class CampaignService
     private function fillCampaign(Campaign $campaign, array $data): void
     {
         $startDate = $this->toDate($data['startDate']);
-        $responseDeadline = $this->toDate($data['responseDeadline']);
         $endDate = $this->toDate($data['endDate']);
-        if ($startDate > $responseDeadline || $responseDeadline > $endDate) {
-            throw new Exception(
-                'Les dates doivent respecter : début ≤ date de démarrage attendue ≤ fin.',
-                412
-            );
+        if ($startDate > $endDate) {
+            throw new Exception('La date de début doit précéder la date de fin.', 412);
+        }
+        if ($startDate < new DateTimeImmutable('today')) {
+            throw new Exception('La date de début ne peut pas être passée.', 412);
         }
 
         $this->validateModel((int)$data['modelId']);
@@ -295,10 +276,39 @@ class CampaignService
         $campaign->setLabel($data['label'])
             ->setDescription($data['description'] ?? null)
             ->setModelId((int)$data['modelId'])
-            ->setDates($startDate, $responseDeadline, $endDate)
+            ->setDates($startDate, $endDate)
             ->setIsSignatureRequired((bool)($data['isSignatureRequired'] ?? false));
 
         $this->setParticipants($campaign, $data['clientIds'] ?? []);
+    }
+
+    /**
+     * Campagne publiée : la fin peut seulement être repoussée (des entités ont pu s'organiser sur l'échéance
+     * annoncée) et la signature seulement retirée (des rapports ont pu être envoyés sans).
+     * Renvoie si la fin a été repoussée.
+     */
+    private function fillPublishedCampaign(Campaign $campaign, array $data): bool
+    {
+        $isSignatureRequired = (bool)($data['isSignatureRequired'] ?? false);
+        if ($isSignatureRequired && !$campaign->isSignatureRequired()) {
+            throw new Exception('La signature ne peut plus être exigée après la publication.', 412);
+        }
+
+        $endDate = $this->toDate($data['endDate']);
+        if ($endDate < $campaign->getEndDate()) {
+            throw new Exception('La date de fin peut seulement être repoussée, pas avancée.', 412);
+        }
+        $isEndDateExtended = $endDate > $campaign->getEndDate();
+        if ($isEndDateExtended && $endDate < new DateTimeImmutable('today')) {
+            throw new Exception('La date de fin ne peut pas être passée.', 412);
+        }
+
+        $campaign->setLabel($data['label'])
+            ->setDescription($data['description'] ?? null)
+            ->setIsSignatureRequired($isSignatureRequired)
+            ->setDates($campaign->getStartDate(), $endDate);
+
+        return $isEndDateExtended;
     }
 
     /**
@@ -401,7 +411,6 @@ class CampaignService
                 'label' => $model?->getLabel($this->connectedUser->getLanguage()) ?? '',
             ],
             'startDate' => $campaign->getStartDate()->format('Y-m-d'),
-            'responseDeadline' => $campaign->getResponseDeadline()->format('Y-m-d'),
             'endDate' => $campaign->getEndDate()->format('Y-m-d'),
             'isSignatureRequired' => $campaign->isSignatureRequired(),
             'publishedAt' => $campaign->getPublishedAt()?->format(DateTimeInterface::ATOM),

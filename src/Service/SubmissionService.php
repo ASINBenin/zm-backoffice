@@ -39,6 +39,7 @@ class SubmissionService
                 'clientName' => $submission->getClient()->getName(),
                 'campaignLabel' => $campaign?->getLabel(),
                 'appreciatedBy' => $submission->getAppreciatedBy(),
+                'isOpened' => $submission->isOpened(),
             ];
         }
 
@@ -61,6 +62,8 @@ class SubmissionService
     }
 
     /**
+     * Fichier d'une version, lu ou téléchargé : la première lecture la marque comme ouverte.
+     *
      * @return array{path: string, downloadName: string}
      */
     public function getFile(int $id): array
@@ -70,6 +73,9 @@ class SubmissionService
             . '/' . $submission->getStoredName();
         if (!is_file($path)) {
             throw new Exception('Le fichier de ce rapport est introuvable sur le serveur.', 412);
+        }
+        if (!$submission->isOpened()) {
+            $this->entitySubmissionTable->save($submission->markOpened());
         }
 
         return [

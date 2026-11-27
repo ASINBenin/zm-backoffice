@@ -116,7 +116,7 @@ class EntitySubmissionService
             throw new Exception('La campagne est clôturée : aucune version ne peut plus être soumise.', 412);
         }
         if (!$participant->isParticipating()) {
-            throw new Exception('L\'entité doit participer à la campagne avant de soumettre un rapport.', 412);
+            throw new Exception('L\'analyse de la campagne n\'est pas encore créée dans l\'entité.', 412);
         }
 
         return $campaign;

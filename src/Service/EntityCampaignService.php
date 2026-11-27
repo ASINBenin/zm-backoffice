@@ -40,8 +40,8 @@ class EntityCampaignService
     }
 
     /**
-     * L'entité participe à la campagne, entre son début et sa fin : la participation est obligatoire, la date de
-     * démarrage attendue sert seulement au suivi. Répétable sans effet.
+     * Le FO de l'entité a ouvert la campagne (son analyse est créée), à partir du début et jusqu'à la clôture.
+     * Répétable sans effet.
      *
      * @return array{participation: array{status: string}}
      */
@@ -55,12 +55,8 @@ class EntityCampaignService
         }
 
         if (!$participant->isParticipating()) {
-            $today = new DateTimeImmutable('today');
-            if ($today < $campaign->getStartDate() || $today > $campaign->getEndDate()) {
-                throw new Exception(
-                    'La participation n\'est possible qu\'entre le début et la fin de la campagne.',
-                    412
-                );
+            if (new DateTimeImmutable('today') < $campaign->getStartDate()) {
+                throw new Exception('La campagne n\'a pas encore commencé.', 412);
             }
             $participant->participate()->setUpdater($client->getProxyAlias());
             $this->campaignTable->save($campaign);
@@ -97,7 +93,6 @@ class EntityCampaignService
             'modelId' => $campaign->getModelId(),
             'status' => $campaign->getStatus(),
             'startDate' => $campaign->getStartDate()->format('Y-m-d'),
-            'responseDeadline' => $campaign->getResponseDeadline()->format('Y-m-d'),
             'endDate' => $campaign->getEndDate()->format('Y-m-d'),
             'isSignatureRequired' => $campaign->isSignatureRequired(),
             'publishedAt' => $campaign->getPublishedAt()?->format(DateTimeInterface::ATOM),

@@ -36,27 +36,29 @@ class CampaignStatisticsService
         /** @var Campaign $campaign */
         foreach ($this->campaignTable->findAll() as $campaign) {
             $campaignsByStatus[$campaign->getStatus()]++;
-            if ($campaign->isPublished() && $today > $campaign->getResponseDeadline()) {
-                foreach ($campaign->getParticipants() as $participant) {
-                    $lateEntitiesCount += (int)!$participant->isParticipating();
-                }
+            if ($campaign->isPublished() && $today > $campaign->getEndDate()) {
+                $lateEntitiesCount += $campaign->getParticipants()->count()
+                    - \count($this->entitySubmissionTable->findReportedClientIds($campaign));
             }
         }
 
-        $pendingAppreciationsCount = 0;
+        // Rapports dont la dernière version attend l'appréciation de l'ASIN, dans une campagne ou hors campagne
+        $pendingAppreciations = ['inCampaigns' => 0, 'outsideCampaigns' => 0];
         foreach ($this->getLatestSubmissions($this->entitySubmissionTable->findFiltered(null, null)) as $submission) {
-            $pendingAppreciationsCount += (int)($submission->getAppreciationLevel() === null);
+            if ($submission->getAppreciationLevel() === null) {
+                $pendingAppreciations[$submission->getCampaign() !== null ? 'inCampaigns' : 'outsideCampaigns']++;
+            }
         }
 
         return [
             'campaigns' => $campaignsByStatus,
             'lateEntities' => $lateEntitiesCount,
-            'pendingAppreciations' => $pendingAppreciationsCount,
+            'pendingAppreciations' => $pendingAppreciations,
         ];
     }
 
     /**
-     * Avancement des entités, rapports, appréciations et délais d'une campagne.
+     * Avancement des entités, appréciations et évolution d'une campagne.
      */
     public function getCampaignStatistics(int $campaignId): array
     {
@@ -74,23 +76,26 @@ class CampaignStatisticsService
             }
         }
 
-        $progress = ['toStart' => 0, 'late' => 0, 'inProgress' => 0, 'reported' => 0];
+        $progress = ['upcoming' => 0, 'inProgress' => 0, 'late' => 0, 'reported' => 0];
         $startDates = [];
-        $lateStartsCount = 0;
+        // Entités dont l'analyse est créée
+        $startedCount = 0;
         /** @var CampaignParticipant $participant */
         foreach ($campaign->getParticipants() as $participant) {
             $clientId = $participant->getClient()->getId();
             if (isset($firstSubmissionDates[$clientId])) {
                 $progress['reported']++;
-            } elseif ($participant->isParticipating()) {
-                $progress['inProgress']++;
+            } elseif ($today < $campaign->getStartDate()) {
+                $progress['upcoming']++;
             } else {
-                $progress[$today > $campaign->getResponseDeadline() ? 'late' : 'toStart']++;
+                $progress[$today > $campaign->getEndDate() ? 'late' : 'inProgress']++;
             }
-            if ($participant->isParticipating() && $participant->getUpdatedAt() !== null) {
-                // La participation est la seule modification d'une invitation : sa date est celle du démarrage
-                $startDates[] = $this->toDate($participant->getUpdatedAt());
-                $lateStartsCount += (int)($this->toDate($participant->getUpdatedAt()) > $campaign->getResponseDeadline());
+            if ($participant->isParticipating()) {
+                $startedCount++;
+                if ($participant->getUpdatedAt() !== null) {
+                    // La création de l'analyse est la seule modification d'une invitation : sa date est le démarrage
+                    $startDates[] = $this->toDate($participant->getUpdatedAt());
+                }
             }
         }
 
@@ -99,23 +104,11 @@ class CampaignStatisticsService
             $appreciations[$submission->getAppreciationLevel() ?? 'none']++;
         }
 
-        $lateReportsCount = 0;
-        foreach ($firstSubmissionDates as $date) {
-            $lateReportsCount += (int)($date > $campaign->getEndDate());
-        }
-
         return [
             'entitiesCount' => $campaign->getParticipants()->count(),
+            'startedCount' => $startedCount,
             'progress' => $progress,
-            'reports' => [
-                'versionsCount' => \count($submissions),
-                'signedCount' => \count(array_filter($submissions, static fn ($s) => $s->isSigned())),
-            ],
             'appreciations' => $appreciations,
-            'delays' => [
-                'lateStarts' => $lateStartsCount,
-                'lateReports' => $lateReportsCount,
-            ],
             'timeline' => $this->getTimeline($campaign, $startDates, array_values($firstSubmissionDates)),
         ];
     }

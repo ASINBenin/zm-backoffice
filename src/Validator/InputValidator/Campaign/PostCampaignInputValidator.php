@@ -36,7 +36,6 @@ class PostCampaignInputValidator extends AbstractInputValidator
                 'validators' => [['name' => GreaterThan::class, 'options' => ['min' => 0]]],
             ],
             self::getDateRule('startDate'),
-            self::getDateRule('responseDeadline'),
             self::getDateRule('endDate'),
             [
                 'name' => 'isSignatureRequired',
