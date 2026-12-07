@@ -35,6 +35,12 @@ class PostCampaignInputValidator extends AbstractInputValidator
                 'filters' => [['name' => ToInt::class]],
                 'validators' => [['name' => GreaterThan::class, 'options' => ['min' => 0]]],
             ],
+            [
+                'name' => 'previousCampaignId',
+                'required' => false,
+                'allow_empty' => true,
+                'filters' => [['name' => ToInt::class]],
+            ],
             self::getDateRule('startDate'),
             self::getDateRule('endDate'),
             [

@@ -11,11 +11,14 @@ use Monarc\BackOffice\Entity\Client;
 use Monarc\BackOffice\Table\CampaignTable;
 use Monarc\BackOffice\Table\ClientTable;
 use Monarc\Core\Entity\Model;
+use Monarc\Core\Entity\OperationalRiskScale;
 use Monarc\Core\Entity\User;
 use Monarc\Core\Exception\Exception;
 use Monarc\Core\InputFormatter\FormattedInputParams;
 use Monarc\Core\Service\ConnectedUserService;
 use Monarc\Core\Table\ModelTable;
+use Monarc\Core\Table\OperationalRiskScaleTable;
+use Monarc\Core\Table\ScaleTable;
 
 class CampaignService
 {
@@ -25,6 +28,8 @@ class CampaignService
         private CampaignTable $campaignTable,
         private ClientTable $clientTable,
         private ModelTable $modelTable,
+        private ScaleTable $scaleTable,
+        private OperationalRiskScaleTable $operationalRiskScaleTable,
         private CampaignNotificationService $campaignNotificationService,
         ConnectedUserService $connectedUserService
     ) {
@@ -38,7 +43,7 @@ class CampaignService
     {
         $result = [];
         /** @var Campaign $campaign */
-        foreach ($this->campaignTable->findByParams($params) as $campaign) {
+        foreach ($this->campaignTable->findByParams($this->withClientsFilter($params)) as $campaign) {
             $result[] = $this->getPreparedCampaignData($campaign);
         }
 
@@ -50,7 +55,7 @@ class CampaignService
      */
     public function getCount(FormattedInputParams $params): int
     {
-        return $this->campaignTable->countByParams($params);
+        return $this->campaignTable->countByParams($this->withClientsFilter($params));
     }
 
     /**
@@ -276,6 +281,9 @@ class CampaignService
         $campaign->setLabel($data['label'])
             ->setDescription($data['description'] ?? null)
             ->setModelId((int)$data['modelId'])
+            ->setPreviousCampaign(
+                $this->findPreviousCampaign((int)($data['previousCampaignId'] ?? 0), (int)$data['modelId'])
+            )
             ->setDates($startDate, $endDate)
             ->setIsSignatureRequired((bool)($data['isSignatureRequired'] ?? false));
 
@@ -355,6 +363,58 @@ class CampaignService
     }
 
     /**
+     * Campagne dont les entités reprennent leur analyse, avec ses échelles. Le modèle peut être une copie complétée
+     * de celui de la campagne d'origine (ses nouveaux actifs sont ajoutés à l'ouverture), à échelles identiques.
+     */
+    private function findPreviousCampaign(int $previousCampaignId, int $modelId): ?Campaign
+    {
+        if ($previousCampaignId === 0) {
+            return null;
+        }
+
+        /** @var Campaign|null $previousCampaign */
+        $previousCampaign = $this->campaignTable->findById($previousCampaignId, false);
+        if ($previousCampaign === null || $previousCampaign->isDraft()) {
+            throw new Exception('La campagne d\'origine doit être publiée ou clôturée.', 412);
+        }
+        if ($previousCampaign->getModelId() !== $modelId
+            && $this->getScalesBounds($previousCampaign->getModelId()) !== $this->getScalesBounds($modelId)
+        ) {
+            throw new Exception(
+                sprintf(
+                    'Les échelles du modèle diffèrent de celles de la campagne « %s » : les analyses reprises gardent '
+                    . 'les leurs. Choisissez un modèle aux mêmes échelles, ou ne repartez pas de cette campagne.',
+                    $previousCampaign->getLabel()
+                ),
+                412
+            );
+        }
+
+        return $previousCampaign;
+    }
+
+    /**
+     * Bornes des échelles d'évaluation d'un modèle, risques de l'information et risques opérationnels.
+     */
+    private function getScalesBounds(int $modelId): array
+    {
+        /** @var Model $model */
+        $model = $this->modelTable->findById($modelId);
+        $bounds = ['information' => [], 'operational' => []];
+        foreach ($this->scaleTable->findByAnrIndexedByType($model->getAnr()) as $type => $scale) {
+            $bounds['information'][$type] = [$scale->getMin(), $scale->getMax()];
+        }
+        foreach ([OperationalRiskScale::TYPE_IMPACT, OperationalRiskScale::TYPE_LIKELIHOOD] as $type) {
+            foreach ($this->operationalRiskScaleTable->findByAnrAndType($model->getAnr(), $type) as $scale) {
+                $bounds['operational'][$type][] = [$scale->getMin(), $scale->getMax()];
+            }
+        }
+        ksort($bounds['information']);
+
+        return $bounds;
+    }
+
+    /**
      * @param int[] $clientIds
      *
      * @return Client[]
@@ -376,6 +436,21 @@ class CampaignService
     /**
      * Filtre des modèles choisissables : mêmes règles que validateModel().
      */
+    /**
+     * Entités choisies -> campagnes où l'une d'elles est invitée, sans doublon quand plusieurs le sont.
+     */
+    private function withClientsFilter(FormattedInputParams $params): FormattedInputParams
+    {
+        if ($params->hasFilterFor('clientIds')) {
+            $clientIds = array_map('\intval', explode(',', (string)$params->getFilterFor('clientIds')['value']));
+            $campaignIds = $this->campaignTable->findIdsByClientIds($clientIds);
+            $params->unsetFilterFor('clientIds')
+                ->setFilterFor('id', ['value' => $campaignIds ?: [0], 'operator' => Comparison::IN]);
+        }
+
+        return $params;
+    }
+
     private function withSelectableModelsFilter(FormattedInputParams $params): FormattedInputParams
     {
         $params->setFilterFor('status', ['value' => Model::STATUS_ACTIVE])
@@ -410,6 +485,10 @@ class CampaignService
                 'id' => $campaign->getModelId(),
                 'label' => $model?->getLabel($this->connectedUser->getLanguage()) ?? '',
             ],
+            'previousCampaign' => $campaign->getPreviousCampaign() === null ? null : [
+                'id' => $campaign->getPreviousCampaign()->getId(),
+                'label' => $campaign->getPreviousCampaign()->getLabel(),
+            ],
             'startDate' => $campaign->getStartDate()->format('Y-m-d'),
             'endDate' => $campaign->getEndDate()->format('Y-m-d'),
             'isSignatureRequired' => $campaign->isSignatureRequired(),
@@ -418,6 +497,7 @@ class CampaignService
             'participants' => array_map(static fn (CampaignParticipant $participant) => [
                 'id' => $participant->getId(),
                 'status' => $participant->getStatus(),
+                'progress' => $participant->getProgress(),
                 'client' => [
                     'id' => $participant->getClient()->getId(),
                     'name' => $participant->getClient()->getName(),

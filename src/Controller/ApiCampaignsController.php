@@ -4,6 +4,7 @@ namespace Monarc\BackOffice\Controller;
 
 use Laminas\Mvc\Controller\AbstractRestfulController;
 use Monarc\BackOffice\InputFormatter\Campaign\GetCampaignsInputFormatter;
+use Monarc\BackOffice\Service\CampaignAnalysisLinkService;
 use Monarc\BackOffice\Service\CampaignService;
 use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignParticipantsInputValidator;
@@ -18,7 +19,8 @@ class ApiCampaignsController extends AbstractRestfulController
         private CampaignService $campaignService,
         private GetCampaignsInputFormatter $getCampaignsInputFormatter,
         private PostCampaignInputValidator $postCampaignInputValidator,
-        private PostCampaignParticipantsInputValidator $postCampaignParticipantsInputValidator
+        private PostCampaignParticipantsInputValidator $postCampaignParticipantsInputValidator,
+        private CampaignAnalysisLinkService $campaignAnalysisLinkService
     ) {
     }
 
@@ -87,6 +89,20 @@ class ApiCampaignsController extends AbstractRestfulController
         );
 
         return $this->getSuccessfulJsonResponse();
+    }
+
+    /**
+     * Lien d'ouverture de l'analyse d'une entité (clientId) dans son FO, à suivre aussitôt.
+     */
+    public function openAction()
+    {
+        $id = $this->getPostedCampaignId();
+        $data = $this->processBodyContent($this->getRequest());
+
+        return $this->getPreparedJsonResponse(['url' => $this->campaignAnalysisLinkService->getOpeningUrl(
+            $id,
+            (int)($data['clientId'] ?? 0)
+        )]);
     }
 
     private function getPostedCampaignId(): int

@@ -32,6 +32,24 @@ class CampaignTable extends AbstractTable
     }
 
     /**
+     * Campagnes où au moins une des entités est invitée.
+     *
+     * @param int[] $clientIds
+     *
+     * @return int[]
+     */
+    public function findIdsByClientIds(array $clientIds): array
+    {
+        return array_map('\intval', array_column($this->getRepository()->createQueryBuilder('c')
+            ->select('DISTINCT c.id')
+            ->innerJoin('c.participants', 'p')
+            ->where('IDENTITY(p.client) IN (:clientIds)')
+            ->setParameter('clientIds', $clientIds)
+            ->getQuery()
+            ->getScalarResult(), 'id'));
+    }
+
+    /**
      * Campagnes publiées dont la date de fin est dépassée.
      *
      * @return Campaign[]

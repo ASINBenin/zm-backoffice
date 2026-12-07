@@ -51,6 +51,14 @@ class Campaign
     protected int $modelId;
 
     /**
+     * Campagne dont chaque entité reprend son analyse, au lieu de partir du modèle.
+     *
+     * @ORM\ManyToOne(targetEntity="Campaign")
+     * @ORM\JoinColumn(name="previous_campaign_id", referencedColumnName="id", nullable=true, onDelete="SET NULL")
+     */
+    protected ?Campaign $previousCampaign = null;
+
+    /**
      * @ORM\Column(name="start_date", type="date_immutable")
      */
     protected DateTimeImmutable $startDate;
@@ -129,6 +137,18 @@ class Campaign
     public function setModelId(int $modelId): self
     {
         $this->modelId = $modelId;
+
+        return $this;
+    }
+
+    public function getPreviousCampaign(): ?Campaign
+    {
+        return $this->previousCampaign;
+    }
+
+    public function setPreviousCampaign(?Campaign $previousCampaign): self
+    {
+        $this->previousCampaign = $previousCampaign;
 
         return $this;
     }

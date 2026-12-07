@@ -23,6 +23,7 @@ use Monarc\BackOffice\Table\EntitySubmissionTable;
 use Monarc\BackOffice\Table\ServerTable;
 use Monarc\BackOffice\Service\CampaignNotificationService;
 use Monarc\BackOffice\Service\CampaignService;
+use Monarc\BackOffice\Service\CampaignAnalysisLinkService;
 use Monarc\BackOffice\Service\CampaignStatisticsService;
 use Monarc\BackOffice\Service\InterEntityStatisticsService;
 use Monarc\BackOffice\Provider\StatsApiProvider;
@@ -35,6 +36,7 @@ use Monarc\BackOffice\Service\ClientService;
 use Monarc\BackOffice\Service\ServerService;
 use Monarc\BackOffice\Validator\InputValidator\Asset\PostAssetDataInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignParticipantsInputValidator;
+use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignProgressInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Campaign\PostCampaignInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\Client\PostClientInputValidator;
 use Monarc\BackOffice\Validator\InputValidator\EntitySubmission\PostEntitySubmissionInputValidator;
@@ -121,7 +123,7 @@ return [
                     'route' => '/api/campaigns/:id/:action',
                     'constraints' => [
                         'id' => '[0-9]+',
-                        'action' => 'publish|close|participants',
+                        'action' => 'publish|close|participants|open',
                     ],
                     'defaults' => [
                         'controller' => Controller\ApiCampaignsController::class,
@@ -229,6 +231,23 @@ return [
                         'middleware' => new PipeSpec(
                             EntityApiTokenMiddleware::class,
                             Controller\ApiEntityCampaignParticipationController::class
+                        ),
+                    ],
+                ],
+            ],
+
+            'monarc_api_entity_campaign_progress' => [
+                'type' => 'segment',
+                'options' => [
+                    'route' => '/api/entity/campaigns/:campaignId/progress',
+                    'constraints' => [
+                        'campaignId' => '[0-9]+',
+                    ],
+                    'defaults' => [
+                        'controller' => PipeSpec::class,
+                        'middleware' => new PipeSpec(
+                            EntityApiTokenMiddleware::class,
+                            Controller\ApiEntityCampaignProgressController::class
                         ),
                     ],
                 ],
@@ -1053,6 +1072,7 @@ return [
             Controller\ApiEntityMeController::class => AutowireFactory::class,
             Controller\ApiEntityCampaignsController::class => AutowireFactory::class,
             Controller\ApiEntityCampaignParticipationController::class => AutowireFactory::class,
+            Controller\ApiEntityCampaignProgressController::class => AutowireFactory::class,
             Controller\ApiEntitySubmissionsController::class => AutowireFactory::class,
             Controller\ApiEntitySubmissionsAdminController::class => AutowireFactory::class,
             Controller\ApiEntitySubmissionAppreciationController::class => AutowireFactory::class,
@@ -1120,6 +1140,7 @@ return [
 
             ServerService::class => AutowireFactory::class,
             CampaignService::class => AutowireFactory::class,
+            CampaignAnalysisLinkService::class => AutowireFactory::class,
             CampaignStatisticsService::class => AutowireFactory::class,
             InterEntityStatisticsService::class => AutowireFactory::class,
             StatsApiProvider::class => ReflectionBasedAbstractFactory::class,
@@ -1161,6 +1182,7 @@ return [
             PostClientInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostCampaignInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostCampaignParticipantsInputValidator::class => ReflectionBasedAbstractFactory::class,
+            PostCampaignProgressInputValidator::class => ReflectionBasedAbstractFactory::class,
             PostEntitySubmissionInputValidator::class => ReflectionBasedAbstractFactory::class,
             PutAppreciationInputValidator::class => ReflectionBasedAbstractFactory::class,
         ],
@@ -1214,6 +1236,7 @@ return [
         'monarc_api_entity_me',
         'monarc_api_entity_campaigns',
         'monarc_api_entity_campaign_participation',
+        'monarc_api_entity_campaign_progress',
         'monarc_api_entity_submissions',
     ],
 

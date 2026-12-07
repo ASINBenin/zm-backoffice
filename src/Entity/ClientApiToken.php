@@ -52,6 +52,14 @@ class ClientApiToken
     }
 
     /**
+     * Clé partagée avec le FO de l'entité, qui la recalcule à partir du jeton qu'il détient.
+     */
+    public function getTokenHash(): string
+    {
+        return $this->tokenHash;
+    }
+
+    /**
      * Remplace le jeton : l'ancien n'est plus accepté.
      */
     public function setTokenHash(string $tokenHash): self

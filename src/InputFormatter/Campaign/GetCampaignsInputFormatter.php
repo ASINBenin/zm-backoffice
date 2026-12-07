@@ -14,9 +14,11 @@ class GetCampaignsInputFormatter extends AbstractPaginatedInputFormatter
             'type' => 'string',
             'inArray' => [Campaign::STATUS_DRAFT, Campaign::STATUS_PUBLISHED, Campaign::STATUS_CLOSED],
         ],
+        // Entités choisies, identifiants séparés par des virgules : le service en déduit les campagnes
+        'clientIds' => ['type' => 'string', 'isUsedInQuery' => false],
     ];
 
-    protected static array $ignoredFilterFieldValues = ['status' => 'all'];
+    protected static array $ignoredFilterFieldValues = ['status' => 'all', 'clientIds' => ''];
 
     protected static string $defaultOrderFields = '-createdAt';
 }
