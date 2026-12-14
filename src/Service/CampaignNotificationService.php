@@ -120,7 +120,7 @@ class CampaignNotificationService
             array_merge($this->getEntityAddresses($submission->getClient()), [$submission->getCreator()]),
             sprintf('[MONARC] Appréciation de votre rapport « %s »', $submission->getAnalysisLabel()),
             sprintf(
-                '<p>L\'ASIN a apprécié la version %d du rapport de l\'analyse « %s » (%s).</p>'
+                '<p>L\'administrateur de campagne a apprécié la version %d du rapport de l\'analyse « %s » (%s).</p>'
                 . '<p><strong>Appréciation : %s</strong></p>%s'
                 . '<p>Elle est visible dans les rapports de l\'analyse, dans votre MONARC.</p>%s',
                 $submission->getVersion(),
